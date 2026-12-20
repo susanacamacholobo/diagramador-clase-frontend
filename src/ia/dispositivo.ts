@@ -5,14 +5,35 @@ const MODELO = 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC'
 const PLAZO_MS = 85_000
 
 type EstadoDispositivo = 'apagado' | 'cargando' | 'listo' | 'error'
-type Sesion = { worker: Worker | null; motor: MLCEngineInterface | null; ocupado: boolean; control: AbortController }
+type Inferencia = 'consulta' | 'prueba'
+type Sesion = { worker: Worker | null; motor: MLCEngineInterface | null; control: AbortController }
+
+type EstadoIaDispositivo = {
+  estado: EstadoDispositivo
+  progreso: number
+  error: string | null
+  inferencia: Inferencia | null
+  explicarRespuestas: boolean
+}
+
+export type PruebaModeloLocal = {
+  codigo: string
+  texto: string
+  modelo: string
+  motor: 'WebGPU'
+  tokens: number | null
+  duracionMs: number
+  sinConexionAlIniciar: boolean
+}
 
 let sesion: Sesion | null = null
 
-export const useIaDispositivo = create<{ estado: EstadoDispositivo; progreso: number; error: string | null }>()(() => ({
+export const useIaDispositivo = create<EstadoIaDispositivo>()(() => ({
   estado: 'apagado',
   progreso: 0,
   error: null,
+  inferencia: null,
+  explicarRespuestas: false,
 }))
 
 async function esperar<T>(trabajo: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -28,7 +49,7 @@ export function desactivarIaDispositivo(): void {
   sesion?.control.abort()
   sesion?.worker?.terminate()
   sesion = null
-  useIaDispositivo.setState({ estado: 'apagado', progreso: 0, error: null })
+  useIaDispositivo.setState({ estado: 'apagado', progreso: 0, error: null, inferencia: null })
 }
 
 function fallarSesion(actual: Sesion, error: string): void {
@@ -36,7 +57,7 @@ function fallarSesion(actual: Sesion, error: string): void {
   actual.control.abort()
   actual.worker?.terminate()
   sesion = null
-  useIaDispositivo.setState({ estado: 'error', error })
+  useIaDispositivo.setState({ estado: 'error', error, inferencia: null })
 }
 
 export async function activarIaDispositivo(): Promise<void> {
@@ -47,7 +68,7 @@ export async function activarIaDispositivo(): Promise<void> {
     return
   }
 
-  const actual: Sesion = { worker: null, motor: null, ocupado: false, control: new AbortController() }
+  const actual: Sesion = { worker: null, motor: null, control: new AbortController() }
   sesion = actual
   useIaDispositivo.setState({ estado: 'cargando', progreso: 0, error: null })
 
@@ -68,16 +89,26 @@ export async function activarIaDispositivo(): Promise<void> {
   }
 }
 
-export async function responderEnDispositivo(mensajes: ChatCompletionMessageParam[]): Promise<string> {
+async function generarEnDispositivo(mensajes: ChatCompletionMessageParam[], inferencia: Inferencia, maxTokens: number) {
   const actual = sesion
-  if (!actual?.motor || actual.ocupado) throw new Error('El modelo local no está disponible.')
-  actual.ocupado = true
+  if (!actual?.motor || useIaDispositivo.getState().inferencia) throw new Error('El modelo local no está disponible.')
+  useIaDispositivo.setState({ inferencia })
+  const inicio = performance.now()
   try {
     const signal = AbortSignal.any([actual.control.signal, AbortSignal.timeout(PLAZO_MS)])
-    const respuesta = await esperar(actual.motor.chat.completions.create({ messages: mensajes, max_tokens: 256 }), signal)
+    const respuesta = await esperar(actual.motor.chat.completions.create({
+      messages: mensajes,
+      max_tokens: maxTokens,
+      temperature: inferencia === 'prueba' ? 0 : undefined,
+    }), signal)
     const texto = respuesta.choices[0]?.message.content?.trim()
     if (!texto) throw new Error('El modelo local devolvió una respuesta vacía.')
-    return texto
+    return {
+      texto,
+      modelo: respuesta.model,
+      tokens: respuesta.usage?.completion_tokens ?? null,
+      duracionMs: Math.round(performance.now() - inicio),
+    }
   } catch (error) {
     // Un worker bloqueado se reinicia antes de aceptar otra consulta.
     if (error instanceof DOMException && error.name === 'TimeoutError') {
@@ -85,6 +116,25 @@ export async function responderEnDispositivo(mensajes: ChatCompletionMessagePara
     }
     throw error
   } finally {
-    actual.ocupado = false
+    if (sesion === actual) useIaDispositivo.setState({ inferencia: null })
   }
+}
+
+export async function responderEnDispositivo(mensajes: ChatCompletionMessageParam[]): Promise<string> {
+  const { explicarRespuestas } = useIaDispositivo.getState()
+  const conExplicacion = 'Primero, da la respuesta concreta. Después, escribí «Por qué:» y una frase con el dato, la regla o el cálculo que la justifica. Si podés resolver la pregunta con los datos que ya trae, respondela directamente. Usá el UML cuando sea pertinente.'
+  const entrada = explicarRespuestas ? mensajes.map((mensaje) => mensaje.role === 'system'
+    ? { ...mensaje, content: `${mensaje.content}\n\n${conExplicacion}` }
+    : mensaje) : mensajes
+  return (await generarEnDispositivo(entrada, 'consulta', 256)).texto
+}
+
+export async function probarModeloLocal(): Promise<PruebaModeloLocal> {
+  const codigo = `PRUEBA-${Math.floor(1000 + Math.random() * 9000)}`
+  const sinConexionAlIniciar = !navigator.onLine
+  const resultado = await generarEnDispositivo([
+    { role: 'system', content: 'Repeat the exact text in the user message. Output only that text, without quotes or comments.' },
+    { role: 'user', content: codigo },
+  ], 'prueba', 32)
+  return { codigo, motor: 'WebGPU', sinConexionAlIniciar, ...resultado }
 }

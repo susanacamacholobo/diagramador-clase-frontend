@@ -244,9 +244,15 @@ async function deliver(idCliente: string): Promise<void> {
     return
   }
 
-  if (pending.ia === 'dispositivo' && useIaDispositivo.getState().estado !== 'listo') {
-    update({ status: 'failed', error: 'Prepará el modelo de este dispositivo para enviar la consulta.' })
-    return
+  if (pending.ia === 'dispositivo') {
+    const { estado, inferencia } = useIaDispositivo.getState()
+    if (estado !== 'listo' || inferencia === 'prueba') {
+      const error = estado === 'listo'
+        ? 'Esperá a que termine la prueba del modelo para enviar la consulta.'
+        : 'Prepará el modelo de este dispositivo para enviar la consulta.'
+      update({ status: 'failed', error })
+      return
+    }
   }
 
   // A retry asks about the current diagram, using the mode chosen in the original send.
