@@ -15,24 +15,40 @@ export function PruebaModeloLocal() {
   )
   const [resultado, setResultado] = useState<ResultadoPrueba | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState('')
+  const [parcial, setParcial] = useState('')
+  const texto = resultado?.texto ?? parcial
 
   async function ejecutar() {
+    const entrada = prompt.trim()
+    if (!entrada) return
     setResultado(null)
     setError(null)
+    setParcial('')
     try {
-      setResultado(await probarModeloLocal())
+      setResultado(await probarModeloLocal(entrada, setParcial))
     } catch {
       setError('No se pudo completar la prueba del modelo.')
     }
   }
 
   return (
-    <div className="space-y-1">
+    <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void ejecutar() }}>
+      <label className="block">
+        <span className="font-medium">Prompt de prueba</span>
+        <textarea
+          rows={2}
+          maxLength={2000}
+          className="mt-0.5 block w-full resize-y rounded border border-slate-300 px-1.5 py-1"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          disabled={inferencia === 'prueba'}
+        />
+      </label>
       <button
-        type="button"
+        type="submit"
         className="text-sky-700 underline disabled:text-slate-400"
-        disabled={estado !== 'listo' || inferencia !== null || consultaPendiente}
-        onClick={() => void ejecutar()}
+        disabled={estado !== 'listo' || inferencia !== null || consultaPendiente || !prompt.trim()}
       >
         {inferencia === 'prueba' ? 'Probando modelo local…' : 'Probar modelo local'}
       </button>
@@ -40,9 +56,9 @@ export function PruebaModeloLocal() {
         <p className="text-slate-500">Para comprobarlo sin conexión, desconectá la red con el modelo listo y dejá abierta esta pestaña.</p>
       )}
       {error && <p role="alert" className="text-red-700">{error}</p>}
-      {resultado && (
-        <div role="status" className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2">
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+      {(texto || resultado) && (
+        <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2">
+          {resultado && <dl role="status" className="grid grid-cols-2 gap-x-3 gap-y-1.5">
             <div className="col-span-2">
               <dt className="font-medium">Modelo</dt>
               <dd className="break-all">{resultado.modelo}</dd>
@@ -63,11 +79,14 @@ export function PruebaModeloLocal() {
               <dt className="font-medium">Red al iniciar</dt>
               <dd>{resultado.sinConexionAlIniciar ? 'Sin conexión' : 'Con conexión'}</dd>
             </div>
-          </dl>
-          <p>Pedimos repetir <code>{resultado.codigo}</code>.</p>
-          <p className="break-words whitespace-pre-wrap">El modelo respondió <code>{resultado.texto}</code></p>
+          </dl>}
+          <div>
+            <p className="font-medium" id="respuesta-prueba-local">Respuesta de Qwen</p>
+            <pre aria-labelledby="respuesta-prueba-local" className="max-h-52 overflow-auto break-words whitespace-pre-wrap font-sans">{texto}</pre>
+          </div>
+          {resultado?.llegoAlLimite && <p className="text-slate-500">La generación llegó al límite de tokens.</p>}
         </div>
       )}
-    </div>
+    </form>
   )
 }

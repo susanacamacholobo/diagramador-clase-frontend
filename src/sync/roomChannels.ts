@@ -63,7 +63,7 @@ export function listenRoomChannels(socket: Socket): void {
   )
   socket.on('ia:dispositivo:inferir', async (
     { idProyecto, respondeA, mensajes }: { idProyecto: string; respondeA: string; mensajes: ChatCompletionMessageParam[] },
-    ack: (result: { ok: true; texto: string } | { ok: false }) => void,
+    ack: (result: { ok: true; texto: string; tokens: number | null; duracionMs: number } | { ok: false }) => void,
   ) => {
     if (typeof ack !== 'function') return
     const chat = useChatStore.getState()
@@ -75,7 +75,12 @@ export function listenRoomChannels(socket: Socket): void {
       return
     }
     try {
-      ack({ ok: true, texto: await responderEnDispositivo(mensajes) })
+      const { texto, tokens, duracionMs } = await responderEnDispositivo(mensajes, (parcial) => {
+        if (socket.connected && useChatStore.getState().idProyecto === idProyecto) {
+          useChatStore.setState({ borradorQwen: { respondeA, texto: parcial } })
+        }
+      })
+      ack({ ok: true, texto, tokens, duracionMs })
     } catch {
       ack({ ok: false })
     }
@@ -166,13 +171,13 @@ export function roomDropped(): void {
   useChatStore.setState({ send: null, reiniciarContextoLocal: null })
   useVoteStore.getState().setSender(null)
   // The "done" for an AI answer in progress may never arrive now.
-  useChatStore.setState({ aiTyping: [] })
+  useChatStore.setState({ aiTyping: [], borradorQwen: null })
   salaCaida()
 }
 
 /** Leaving the project: nothing of this room may show in the next one. */
 export function roomClosed(): void {
-  useChatStore.setState({ send: null, reiniciarContextoLocal: null })
+  useChatStore.setState({ send: null, reiniciarContextoLocal: null, borradorQwen: null })
   useVoteStore.getState().reset()
   salaCerrada()
 }

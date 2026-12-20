@@ -1,6 +1,6 @@
 import { AlertCircle, Clock, CornerDownRight, Mic, RotateCw, Sparkles, X } from 'lucide-react'
 
-import type { Mensaje } from '@/api/types'
+import type { Mensaje, MetadatosIa } from '@/api/types'
 import { formatDuration, splitMentions, timeLabel } from '@/chat/messages'
 import { messageText, type PendingMessage } from '@/chat/useChatStore'
 import { VoicePlayer } from '@/chat/VoicePlayer'
@@ -49,6 +49,29 @@ function Quote({ question }: { question: Mensaje }) {
   )
 }
 
+const ORIGEN_IA: Record<MetadatosIa['origen'], string> = {
+  qwen: 'Qwen · Dispositivo del solicitante',
+  openai: 'OpenAI',
+  'revision-uml': 'Revisión automática del UML',
+  sistema: 'Aviso de Diagramador',
+}
+
+function OrigenRespuesta({ metadatos }: { metadatos: Mensaje['metadatosIa'] }) {
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-violet-700">
+      <span>{metadatos ? ORIGEN_IA[metadatos.origen] : 'Origen no registrado'}</span>
+      {metadatos?.origen === 'qwen' && (
+        <>
+          {metadatos.tokens != null && <span>{metadatos.tokens} tokens</span>}
+          {metadatos.duracionMs != null && (
+            <span>{(metadatos.duracionMs / 1000).toLocaleString('es', { maximumFractionDigits: 2 })} s</span>
+          )}
+        </>
+      )}
+    </p>
+  )
+}
+
 export function MessageBubble({
   message,
   mine,
@@ -84,6 +107,7 @@ export function MessageBubble({
           </p>
           {question ? <Quote question={question} /> : null}
           <Body message={message} onDark={false} />
+          <OrigenRespuesta metadatos={message.metadatosIa} />
           <p className="mt-0.5 text-right text-[10px] text-slate-400">{timeLabel(message.fecha)}</p>
         </div>
       </div>

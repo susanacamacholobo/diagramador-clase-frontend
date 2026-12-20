@@ -38,6 +38,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
   const loadingOlder = useChatStore((state) => state.loadingOlder)
   const loadError = useChatStore((state) => state.loadError)
   const aiTyping = useChatStore((state) => state.aiTyping)
+  const borradorQwen = useChatStore((state) => state.borradorQwen)
   const aiErrors = useChatStore((state) => state.aiErrors)
 
   const myId = useAuthStore((state) => state.usuario?.idUsuario ?? null)
@@ -87,7 +88,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
   useLayoutEffect(() => {
     const list = listRef.current
     if (list && scrollRef.current.nearBottom) list.scrollTop = list.scrollHeight
-  }, [aiTyping.length, participants])
+  }, [aiTyping.length, borradorQwen?.texto, participants])
 
   const onScroll = (): void => {
     const list = listRef.current
@@ -178,6 +179,19 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
                 forMe={message.autor === 'IA' && message.mencionA?.idUsuario === myId}
               />
 
+              {borradorQwen?.respondeA === message.idMensaje && (
+                <div
+                  aria-label="Respuesta en curso de Qwen"
+                  className="w-fit max-w-[88%] rounded-lg rounded-tl-sm border border-violet-300 bg-violet-50 px-2.5 py-1.5"
+                >
+                  <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-violet-700">
+                    <Sparkles className="h-3 w-3 animate-pulse" />
+                    Qwen está generando en este dispositivo…
+                  </p>
+                  <p className="text-[13px] leading-snug break-words whitespace-pre-wrap">{borradorQwen.texto}</p>
+                </div>
+              )}
+
               {aiError && (
                 <p className="flex items-center gap-1 px-1 text-[11px] text-red-600">
                   <AlertCircle className="h-3 w-3 shrink-0" />
@@ -199,7 +213,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
       </div>
 
       <div className="min-h-4 space-y-0.5 px-1 py-0.5 text-[11px] text-slate-500 italic">
-        {aiTyping.length > 0 && (
+        {aiTyping.length > 0 && !borradorQwen && (
           <p className="flex items-center gap-1 text-violet-600">
             <Sparkles className="h-3 w-3 animate-pulse" />
             La IA está escribiendo…

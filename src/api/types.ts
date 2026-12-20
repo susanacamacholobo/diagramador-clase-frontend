@@ -81,6 +81,10 @@ export type AutorMensaje = 'USUARIO' | 'IA'
 /** `TipoMensaje`. VOZ arrives with CU-03. */
 export type TipoMensaje = 'TEXTO' | 'VOZ'
 
+export type MetadatosIa =
+  | { origen: 'qwen'; tokens: number | null; duracionMs: number | null }
+  | { origen: 'openai' | 'revision-uml' | 'sistema' }
+
 /** One chat message, as `mensaje.repository` returns it. */
 export type Mensaje = {
   idMensaje: string
@@ -104,6 +108,7 @@ export type Mensaje = {
   duracionMs: number | null
   /** What a voice note says. Null while it is being transcribed, or if that failed. */
   transcripcion: string | null
+  metadatosIa?: MetadatosIa | null
 }
 
 /** `GET /proyectos/:id/mensajes`: oldest first, and whether there is more further back. */

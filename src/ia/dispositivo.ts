@@ -16,13 +16,16 @@ type EstadoIaDispositivo = {
   explicarRespuestas: boolean
 }
 
-export type PruebaModeloLocal = {
-  codigo: string
+type Generacion = {
   texto: string
   modelo: string
-  motor: 'WebGPU'
   tokens: number | null
   duracionMs: number
+  llegoAlLimite: boolean
+}
+
+export type PruebaModeloLocal = Generacion & {
+  motor: 'WebGPU'
   sinConexionAlIniciar: boolean
 }
 
@@ -89,26 +92,45 @@ export async function activarIaDispositivo(): Promise<void> {
   }
 }
 
-async function generarEnDispositivo(mensajes: ChatCompletionMessageParam[], inferencia: Inferencia, maxTokens: number) {
+async function generarEnDispositivo(
+  mensajes: ChatCompletionMessageParam[],
+  inferencia: Inferencia,
+  alGenerar?: (texto: string) => void,
+): Promise<Generacion> {
   const actual = sesion
   if (!actual?.motor || useIaDispositivo.getState().inferencia) throw new Error('El modelo local no está disponible.')
+  const motor = actual.motor
   useIaDispositivo.setState({ inferencia })
   const inicio = performance.now()
   try {
     const signal = AbortSignal.any([actual.control.signal, AbortSignal.timeout(PLAZO_MS)])
-    const respuesta = await esperar(actual.motor.chat.completions.create({
-      messages: mensajes,
-      max_tokens: maxTokens,
-      temperature: inferencia === 'prueba' ? 0 : undefined,
-    }), signal)
-    const texto = respuesta.choices[0]?.message.content?.trim()
-    if (!texto) throw new Error('El modelo local devolvió una respuesta vacía.')
-    return {
-      texto,
-      modelo: respuesta.model,
-      tokens: respuesta.usage?.completion_tokens ?? null,
-      duracionMs: Math.round(performance.now() - inicio),
+    async function leerRespuesta(): Promise<Generacion> {
+      const flujo = await motor.chat.completions.create({
+        messages: mensajes,
+        max_tokens: 256,
+        stream: true,
+        stream_options: { include_usage: true },
+      })
+      let texto = ''
+      let modelo = MODELO
+      let tokens: number | null = null
+      let llegoAlLimite = false
+      for await (const fragmento of flujo) {
+        signal.throwIfAborted()
+        modelo = fragmento.model
+        tokens = fragmento.usage?.completion_tokens ?? tokens
+        const parte = fragmento.choices[0]
+        if (parte?.finish_reason === 'length') llegoAlLimite = true
+        if (parte?.delta.content) {
+          texto += parte.delta.content
+          alGenerar?.(texto)
+        }
+      }
+      texto = texto.trim()
+      if (!texto) throw new Error('El modelo local devolvió una respuesta vacía.')
+      return { texto, modelo, tokens, llegoAlLimite, duracionMs: Math.round(performance.now() - inicio) }
     }
+    return await esperar(leerRespuesta(), signal)
   } catch (error) {
     // Un worker bloqueado se reinicia antes de aceptar otra consulta.
     if (error instanceof DOMException && error.name === 'TimeoutError') {
@@ -120,21 +142,19 @@ async function generarEnDispositivo(mensajes: ChatCompletionMessageParam[], infe
   }
 }
 
-export async function responderEnDispositivo(mensajes: ChatCompletionMessageParam[]): Promise<string> {
+export function responderEnDispositivo(mensajes: ChatCompletionMessageParam[], alGenerar: (texto: string) => void): Promise<Generacion> {
   const { explicarRespuestas } = useIaDispositivo.getState()
   const conExplicacion = 'Primero, da la respuesta concreta. Después, escribí «Por qué:» y una frase con el dato, la regla o el cálculo que la justifica. Si podés resolver la pregunta con los datos que ya trae, respondela directamente. Usá el UML cuando sea pertinente.'
   const entrada = explicarRespuestas ? mensajes.map((mensaje) => mensaje.role === 'system'
     ? { ...mensaje, content: `${mensaje.content}\n\n${conExplicacion}` }
     : mensaje) : mensajes
-  return (await generarEnDispositivo(entrada, 'consulta', 256)).texto
+  return generarEnDispositivo(entrada, 'consulta', alGenerar)
 }
 
-export async function probarModeloLocal(): Promise<PruebaModeloLocal> {
-  const codigo = `PRUEBA-${Math.floor(1000 + Math.random() * 9000)}`
+export async function probarModeloLocal(prompt: string, alGenerar: (texto: string) => void): Promise<PruebaModeloLocal> {
   const sinConexionAlIniciar = !navigator.onLine
   const resultado = await generarEnDispositivo([
-    { role: 'system', content: 'Repeat the exact text in the user message. Output only that text, without quotes or comments.' },
-    { role: 'user', content: codigo },
-  ], 'prueba', 32)
-  return { codigo, motor: 'WebGPU', sinConexionAlIniciar, ...resultado }
+    { role: 'user', content: prompt },
+  ], 'prueba', alGenerar)
+  return { motor: 'WebGPU', sinConexionAlIniciar, ...resultado }
 }

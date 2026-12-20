@@ -55,6 +55,7 @@ export type ChatState = {
   loadError: string | null
   /** Questions the AI is answering right now (their `idMensaje`). */
   aiTyping: string[]
+  borradorQwen: { respondeA: string; texto: string } | null
   /** Questions the AI could not answer, with the reason. Local, never saved. */
   aiErrors: Record<string, string>
   /** Voice notes whose transcription failed, with the reason (CU-03). */
@@ -93,6 +94,7 @@ export const useChatStore = create<ChatState>()((set) => ({
   loadingOlder: false,
   loadError: null,
   aiTyping: [],
+  borradorQwen: null,
   aiErrors: {},
   transcriptionErrors: {},
   autoplay: null,
@@ -111,6 +113,7 @@ export const useChatStore = create<ChatState>()((set) => ({
       loadingOlder: false,
       loadError: null,
       aiTyping: [],
+      borradorQwen: null,
       aiErrors: {},
       transcriptionErrors: {},
       autoplay: null,
@@ -135,6 +138,9 @@ export const useChatStore = create<ChatState>()((set) => ({
 
       return {
         messages: insertMessage(state.messages, message),
+        borradorQwen: message.autor === 'IA' && state.borradorQwen?.respondeA === message.respondeA
+          ? null
+          : state.borradorQwen,
         // The ack and the broadcast race: whichever lands first confirms it.
         pending:
           message.idCliente === null
@@ -150,6 +156,7 @@ export const useChatStore = create<ChatState>()((set) => ({
       aiTyping: active
         ? [...new Set([...state.aiTyping, respondeA])]
         : state.aiTyping.filter((id) => id !== respondeA),
+      borradorQwen: !active && state.borradorQwen?.respondeA === respondeA ? null : state.borradorQwen,
     })),
 
   setAiError: (respondeA, message) =>
