@@ -35,16 +35,18 @@ const toOrder = createEdge({ id: 'e_order', kind: 'association', source: 'n_stud
 
 describe('applyBatch', () => {
   it('applies every command in order, as one change', () => {
-    const doc = apply(
-      createSampleDocument(),
-      applyBatch({
-        commands: [addNode({ node: order }), addEdge({ edge: toOrder }), renameNode({ id: 'n_order', name: 'Orden' })],
-      }),
-    )
+    const base = createSampleDocument()
+    const batch = applyBatch({
+      commands: [addNode({ node: order }), addEdge({ edge: toOrder }), renameNode({ id: 'n_order', name: 'Orden' })],
+    })
+    const wire = JSON.stringify(batch)
+    const doc = apply(base, batch)
 
     expect(doc.nodes.n_order?.name).toBe('Orden')
     expect(doc.edges.e_order).toBeDefined()
     expectValid(doc)
+    expect(JSON.stringify(batch)).toBe(wire)
+    expect(apply(base, JSON.parse(wire) as Command)).toEqual(doc)
   })
 
   it('is all or nothing: an unknown command leaves the document untouched', () => {

@@ -1,3 +1,5 @@
+import { current, produce } from 'immer'
+
 import { applyCommand, defineCommand, type Command } from '@/state/commands/defineCommand'
 import type { UmlDocument, UmlEdge, UmlNode } from '@/uml/model/types'
 
@@ -11,13 +13,18 @@ import type { UmlDocument, UmlEdge, UmlNode } from '@/uml/model/types'
  */
 
 /**
- * Applies its commands in order, over the same draft. If one of them throws
- * (an unknown name, say), immer discards the draft and none of them lands.
+ * Each command gets a fresh draft so it can edit entities inserted by a
+ * previous command. The batch reaches the document only if every step runs.
  */
 export const applyBatch = defineCommand(
   'document.batch',
   (draft, payload: { commands: Command[] }) => {
-    for (const command of payload.commands) applyCommand(draft, command)
+    const before = current(draft)
+    let after = before
+    for (const command of payload.commands) {
+      after = produce(after, (step) => applyCommand(step, command))
+    }
+    if (after !== before) Object.assign(draft, after)
   },
 )
 

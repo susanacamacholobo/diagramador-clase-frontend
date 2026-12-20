@@ -80,18 +80,26 @@ describe('applyProposal', () => {
       idPropuesta: 'p1',
       operaciones: [
         { nombre: 'crear_clase', argumentos: { nombre: 'Pedido' } },
+        { nombre: 'agregar_atributo', argumentos: { clase: 'Pedido', nombre: 'id', tipo: 'Long', es_clave: true } },
+        { nombre: 'agregar_atributo', argumentos: { clase: 'Pedido', nombre: 'fecha', tipo: 'Date' } },
+        { nombre: 'modificar_atributo', argumentos: { clase: 'Pedido', nombre: 'fecha', tipo: 'LocalDate' } },
         { nombre: 'renombrar_clase', argumentos: { actual: 'Cliente', nuevo: 'Comprador' } },
         { nombre: 'eliminar_clase', argumentos: { nombre: 'Producto' } },
       ],
     })
 
-    expect(ack.ok).toBe(true)
+    expect(ack.ok, ack.ok ? undefined : ack.message).toBe(true)
     if (!ack.ok) return
     expect(ack.aplicado).toBe(true)
     expect(useDiagramStore.getState().history.past).toHaveLength(0)
 
     const after = useDiagramStore.getState().doc
     const order = Object.values(after.nodes).find((n) => n.name === 'Pedido')!
+    expect(order.compartments.attributes).toMatchObject([
+      { name: 'id', type: 'Long', isId: true },
+      { name: 'fecha', type: 'LocalDate' },
+    ])
+    expect(ack.resultados.every((result) => result.ok)).toBe(true)
     // Provisional: the new class and the renamed one. The deleted one is not on the canvas.
     expect(ack.nodos.sort()).toEqual([order.id, 'n_client'].sort())
     expect(ack.aristas).toEqual([])
