@@ -34,7 +34,7 @@ export function ModoIaChat() {
         <p role="status" className="text-slate-500">Preparando el modelo local… {progreso}%</p>
       )}
       {estado === 'listo' && (
-        <p role="status" className="text-slate-500">Modelo listo. Podés preguntarle desde el chat, incluso sin conexión.</p>
+        <p role="status" className="text-slate-500">Modelo listo. Dejá abierta esta pestaña para consultarlo sin conexión.</p>
       )}
       {estado !== 'apagado' && (
         <>

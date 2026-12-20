@@ -25,7 +25,7 @@ export type OutgoingMessage = {
   diagrama?: { resumen: string; contenido: unknown }
 }
 
-export type SendResult = { ok: true; mensaje: Mensaje } | { ok: false; message: string }
+export type SendResult = { ok: true; mensaje: Mensaje } | { ok: false; message: string; sinConfirmacion?: true }
 export type ResultadoReinicioContexto = { ok: true } | { ok: false; message: string }
 
 /** Typed but not confirmed by the server yet, or refused. */
@@ -37,6 +37,7 @@ export type PendingMessage = {
   fecha: string
   status: 'sending' | 'failed'
   error: string | null
+  sinConfirmacion?: boolean
   /**
    * A voice note (CU-03). The recording stays here until the server has it, so a
    * failed upload can be retried without recording again.
@@ -239,7 +240,7 @@ async function deliver(idCliente: string): Promise<void> {
       pending: current.pending.map((p) => (p.idCliente === idCliente ? { ...p, ...patch } : p)),
     }))
 
-  update({ status: 'sending', error: null })
+  update({ status: 'sending', error: null, sinConfirmacion: false })
 
   if (pending.voice) {
     await deliverVoice(idCliente, pending.voice, update)
@@ -247,7 +248,7 @@ async function deliver(idCliente: string): Promise<void> {
   }
 
   if (state.send === null) {
-    update({ status: 'failed', error: 'Sin conexión con la sala.' })
+    update({ status: 'failed', error: 'Sin conexión con la sala.', sinConfirmacion: true })
     return
   }
 
@@ -269,7 +270,7 @@ async function deliver(idCliente: string): Promise<void> {
   const result = await state.send(message)
 
   if (!result.ok) {
-    update({ status: 'failed', error: result.message })
+    update({ status: 'failed', error: result.message, sinConfirmacion: result.sinConfirmacion })
     return
   }
 

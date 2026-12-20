@@ -16,7 +16,7 @@ import {
   useChatStore,
 } from '@/chat/useChatStore'
 import { VoteBar } from '@/chat/VoteBar'
-import { probarModeloLocal } from '@/ia/dispositivo'
+import { probarModeloLocal, useIaDispositivo } from '@/ia/dispositivo'
 import { usePresenceStore } from '@/sync/usePresenceStore'
 
 /**
@@ -43,6 +43,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
   const borradorQwen = useChatStore((state) => state.borradorQwen)
   const aiErrors = useChatStore((state) => state.aiErrors)
   const [consultasLocales, setConsultasLocales] = useState<ConsultaLocal[]>([])
+  const qwenDisponible = useIaDispositivo((state) => state.estado === 'listo' && state.inferencia === null)
 
   const myId = useAuthStore((state) => state.usuario?.idUsuario ?? null)
   const participants = usePresenceStore((state) => state.participants)
@@ -77,6 +78,14 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
     } catch {
       actualizar({ estado: 'error' })
     }
+  }
+
+  function reintentarConsultaLocal(idCliente: string) {
+    const mensaje = useChatStore.getState().pending.find((item) => item.idCliente === idCliente)
+    const { estado, inferencia } = useIaDispositivo.getState()
+    if (mensaje?.status !== 'failed' || !mensaje.sinConfirmacion || estado !== 'listo' || inferencia !== null) return
+    discardChatMessage(idCliente)
+    void enviarConsultaLocal(mensaje.texto)
   }
 
   /* Scroll ---------------------------------------------------------------- */
@@ -247,6 +256,9 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
             pending={item}
             onRetry={() => retryChatMessage(item.idCliente)}
             onDiscard={() => discardChatMessage(item.idCliente)}
+            onLocalRetry={qwenDisponible && item.sinConfirmacion && !item.voice
+              ? () => reintentarConsultaLocal(item.idCliente)
+              : undefined}
           />
         ))}
       </div>

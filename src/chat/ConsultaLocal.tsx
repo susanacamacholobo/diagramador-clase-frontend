@@ -27,7 +27,7 @@ export function ConsultaLocal({ consulta }: { consulta: ConsultaLocal }) {
       <div aria-label="Respuesta local de Qwen" className="w-fit max-w-[88%] rounded-lg rounded-tl-sm border border-violet-300 bg-violet-50 px-2.5 py-1.5">
         <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-violet-700">
           <Sparkles className="h-3 w-3" />
-          Qwen · Sin conexión
+          Qwen · Solo en esta pestaña
         </p>
         {respuesta.estado === 'generando' && <p role="status" className="text-[11px] text-violet-700">Generando…</p>}
         {texto && <p className="text-[13px] leading-snug break-words whitespace-pre-wrap">{texto}</p>}

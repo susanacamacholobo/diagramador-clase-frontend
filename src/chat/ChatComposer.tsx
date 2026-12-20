@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Ke
 
 import { mentionsAI } from '@/chat/messages'
 import { HoldToRecordButton, RecordingBar } from '@/chat/RecordingControls'
-import { sendChatMessage, sendVoiceNote } from '@/chat/useChatStore'
+import { sendChatMessage, sendVoiceNote, useChatStore } from '@/chat/useChatStore'
 import { MAX_NOTE_MS, useVoiceRecorder } from '@/chat/useVoiceRecorder'
 import { useIaDispositivo } from '@/ia/dispositivo'
 import { usePresenceStore } from '@/sync/usePresenceStore'
@@ -30,26 +30,28 @@ const MAX_HEIGHT_PX = 120
 /** Sliding this far left while holding cancels the recording. */
 const CANCEL_DISTANCE_PX = 80
 
-function subscribeToConnection(listener: () => void) {
+function subscribeToRoomAvailability(listener: () => void) {
+  const unsubscribe = useChatStore.subscribe(listener)
   window.addEventListener('online', listener)
   window.addEventListener('offline', listener)
   return () => {
+    unsubscribe()
     window.removeEventListener('online', listener)
     window.removeEventListener('offline', listener)
   }
 }
 
-function isOnline() {
-  return navigator.onLine
+function canSendToRoom() {
+  return navigator.onLine && useChatStore.getState().send !== null
 }
 
 export function ChatComposer({ onLocalPrompt }: { onLocalPrompt: (prompt: string) => void }) {
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const setTyping = usePresenceStore((state) => state.setTyping)
-  const online = useSyncExternalStore(subscribeToConnection, isOnline)
+  const roomAvailable = useSyncExternalStore(subscribeToRoomAvailability, canSendToRoom)
   const { estado, inferencia } = useIaDispositivo()
-  const localOffline = !online && estado !== 'apagado'
+  const localOffline = !roomAvailable && estado !== 'apagado'
   const localUnavailable = localOffline && (estado !== 'listo' || inferencia !== null)
 
   const recorder = useVoiceRecorder()
@@ -89,7 +91,7 @@ export function ChatComposer({ onLocalPrompt }: { onLocalPrompt: (prompt: string
     if (!prompt) return
 
     const model = useIaDispositivo.getState()
-    if (!isOnline() && model.estado !== 'apagado') {
+    if (!canSendToRoom() && model.estado !== 'apagado') {
       if (model.estado !== 'listo' || model.inferencia !== null) return
       onLocalPrompt(prompt)
     } else {

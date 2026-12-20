@@ -30,19 +30,21 @@ import { loadVersions, useVersionStore } from '@/versions/useVersionStore'
 /** A chat message or a vote without an ack after this long counts as not sent. */
 const ACK_TIMEOUT_MS = 15_000
 
+type SinConfirmacion = { ok: false; message: string; sinConfirmacion: true }
+
 function ackOrFail<T extends { ok: boolean; message?: string }>(
   socket: Socket,
   event: string,
   payload: unknown,
   timeoutMessage: string,
-): Promise<T> {
+): Promise<T | SinConfirmacion> {
   return new Promise((resolve) => {
     if (!socket.connected) {
-      resolve({ ok: false, message: 'Sin conexión con la sala.' } as T)
+      resolve({ ok: false, message: 'Sin conexión con la sala.', sinConfirmacion: true })
       return
     }
     socket.timeout(ACK_TIMEOUT_MS).emit(event, payload, (error: Error | null, ack: T) => {
-      resolve(error ? ({ ok: false, message: timeoutMessage } as T) : ack)
+      resolve(error ? { ok: false, message: timeoutMessage, sinConfirmacion: true } : ack)
     })
   })
 }

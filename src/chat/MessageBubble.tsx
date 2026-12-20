@@ -150,10 +150,12 @@ export function PendingBubble({
   pending,
   onRetry,
   onDiscard,
+  onLocalRetry,
 }: {
   pending: PendingMessage
   onRetry: () => void
   onDiscard: () => void
+  onLocalRetry?: () => void
 }) {
   const failed = pending.status === 'failed'
 
@@ -182,7 +184,7 @@ export function PendingBubble({
       </div>
 
       {failed && (
-        <div className="flex items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="flex items-center gap-1 text-red-600" title={pending.error ?? undefined}>
             <AlertCircle className="h-3 w-3" />
             No enviado
@@ -195,6 +197,11 @@ export function PendingBubble({
             <RotateCw className="h-3 w-3" />
             Reintentar
           </button>
+          {onLocalRetry && (
+            <button type="button" onClick={onLocalRetry} className="font-medium text-violet-700 hover:underline">
+              Responder con Qwen aquí
+            </button>
+          )}
           <button
             type="button"
             onClick={onDiscard}
