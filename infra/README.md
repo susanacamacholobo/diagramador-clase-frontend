@@ -83,25 +83,21 @@ instancia pero tocan cosas distintas —el backend reinicia contenedores, este
 escribe en el volumen—, asi que no se pisan y no hace falta coordinarlos. La
 unica excepcion es la primera vez: el backend tiene que haber desplegado antes,
 porque es quien envia el `docker-compose.yml` y crea el volumen. Asegurate de
-hacer el primer push a `main` en el backend y esperar a que su pipeline
-termine, antes del primer push aqui.
+hacer el primer despliegue del backend con el comando que genera
+`infra/aws-up.sh`. Cuando termine, ejecuta el flujo del frontend sobre `main`.
 
-### Secretos (Settings > Secrets and variables > Actions > Secrets)
+### Variables de GitHub Actions
 
-Los cuatro, con sus valores, estan en la seccion FRONTEND de
-`infra/secretos-github.txt`, que genera `infra/aws-up.sh` en el repositorio
-del backend:
+`infra/aws-up.sh` del backend genera `infra/configuracion-github.txt`. Configura
+sus valores en *Settings → Secrets and variables → Actions → Variables*.
 
-| Secreto | Que es |
+| Variable | Que es |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | credenciales del usuario IAM de despliegue |
-| `AWS_SECRET_ACCESS_KEY` | idem |
+| `AWS_ACCOUNT_ID` | cuenta AWS del rol de despliegue |
 | `AWS_REGION` | region de la instancia |
 | `APP_DOMAIN` | dominio de la aplicacion (por defecto `<ip>.sslip.io`) |
 
-Es la misma access key que el repositorio del backend. El frontend no tiene
-mas secretos de verdad, y no debe tenerlos: todo lo que entra en el bundle es
-publico, lo lee cualquiera con el inspector del navegador.
+El workflow asume su propio rol de AWS mediante OIDC desde `main`.
 
 `VITE_API_URL` es una variable opcional (pestana Variables); por defecto
 `/api`, que es lo correcto con el frontend y la API en el mismo dominio.
