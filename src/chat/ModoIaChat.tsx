@@ -1,6 +1,5 @@
 import { useState } from 'react'
 
-import { PruebaModeloLocal } from '@/chat/PruebaModeloLocal'
 import { useChatStore, type ResultadoReinicioContexto } from '@/chat/useChatStore'
 import { activarIaDispositivo, desactivarIaDispositivo, useIaDispositivo } from '@/ia/dispositivo'
 
@@ -35,7 +34,7 @@ export function ModoIaChat() {
         <p role="status" className="text-slate-500">Preparando el modelo local… {progreso}%</p>
       )}
       {estado === 'listo' && (
-        <p role="status" className="text-slate-500">Modelo listo para consultas de texto con @IA. La respuesta se comparte en la sala.</p>
+        <p role="status" className="text-slate-500">Modelo listo. Podés preguntarle desde el chat, incluso sin conexión.</p>
       )}
       {estado !== 'apagado' && (
         <>
@@ -62,7 +61,6 @@ export function ModoIaChat() {
                 : <span role="alert" className="text-red-700">{reinicio.message}</span>
             )}
           </div>
-          <PruebaModeloLocal />
         </>
       )}
       {error && (

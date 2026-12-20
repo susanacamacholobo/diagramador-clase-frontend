@@ -1,9 +1,10 @@
 import { AlertCircle, Loader2, MessagesSquare, Mic, Sparkles } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { useAuthStore } from '@/auth/useAuthStore'
 import { clearAudioCache } from '@/chat/audioCache'
 import { ChatComposer } from '@/chat/ChatComposer'
+import { ConsultaLocal, type RespuestaLocal } from '@/chat/ConsultaLocal'
 import { dayKey, dayLabel, typingLabel } from '@/chat/messages'
 import { MessageBubble, PendingBubble } from '@/chat/MessageBubble'
 import { ModoIaChat } from '@/chat/ModoIaChat'
@@ -15,6 +16,7 @@ import {
   useChatStore,
 } from '@/chat/useChatStore'
 import { VoteBar } from '@/chat/VoteBar'
+import { probarModeloLocal } from '@/ia/dispositivo'
 import { usePresenceStore } from '@/sync/usePresenceStore'
 
 /**
@@ -40,6 +42,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
   const aiTyping = useChatStore((state) => state.aiTyping)
   const borradorQwen = useChatStore((state) => state.borradorQwen)
   const aiErrors = useChatStore((state) => state.aiErrors)
+  const [consultasLocales, setConsultasLocales] = useState<ConsultaLocal[]>([])
 
   const myId = useAuthStore((state) => state.usuario?.idUsuario ?? null)
   const participants = usePresenceStore((state) => state.participants)
@@ -55,11 +58,32 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
     }
   }, [idProyecto])
 
+  async function enviarConsultaLocal(prompt: string) {
+    const id = crypto.randomUUID()
+    setConsultasLocales((consultas) => [
+      ...consultas,
+      { id, fecha: new Date().toISOString(), prompt, respuesta: { estado: 'generando', texto: '' } },
+    ])
+
+    const actualizar = (respuesta: RespuestaLocal) => {
+      setConsultasLocales((consultas) => consultas.map((consulta) =>
+        consulta.id === id ? { ...consulta, respuesta } : consulta,
+      ))
+    }
+
+    try {
+      const resultado = await probarModeloLocal(prompt, (texto) => actualizar({ estado: 'generando', texto }))
+      actualizar({ estado: 'lista', resultado })
+    } catch {
+      actualizar({ estado: 'error' })
+    }
+  }
+
   /* Scroll ---------------------------------------------------------------- */
 
   const listRef = useRef<HTMLDivElement>(null)
   /** Scroll position bookkeeping of the DOM, not a mirror of the store. */
-  const scrollRef = useRef({ first: undefined as string | undefined, count: 0, height: 0, nearBottom: true })
+  const scrollRef = useRef({ first: undefined as string | undefined, count: 0, localCount: 0, height: 0, nearBottom: true })
 
   useLayoutEffect(() => {
     const list = listRef.current
@@ -67,7 +91,8 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
 
     const previous = scrollRef.current
     const first = messages[0]?.idMensaje
-    const count = messages.length + pending.length
+    const localCount = consultasLocales.length
+    const count = messages.length + pending.length + localCount
 
     const prepended =
       previous.first !== undefined &&
@@ -77,18 +102,18 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
     if (prepended) {
       // Older history went in above: keep the same message under the eyes.
       list.scrollTop += list.scrollHeight - previous.height
-    } else if (count > previous.count && (previous.nearBottom || pending.length > 0)) {
+    } else if (localCount > previous.localCount || (count > previous.count && (previous.nearBottom || pending.length > 0))) {
       list.scrollTop = list.scrollHeight
     }
 
-    scrollRef.current = { ...previous, first, count, height: list.scrollHeight }
-  }, [messages, pending])
+    scrollRef.current = { ...previous, first, count, localCount, height: list.scrollHeight }
+  }, [messages, pending, consultasLocales.length])
 
   // The "escribiendo…" line appearing must not hide the last message.
   useLayoutEffect(() => {
     const list = listRef.current
     if (list && scrollRef.current.nearBottom) list.scrollTop = list.scrollHeight
-  }, [aiTyping.length, borradorQwen?.texto, participants])
+  }, [aiTyping.length, borradorQwen?.texto, participants, consultasLocales])
 
   const onScroll = (): void => {
     const list = listRef.current
@@ -111,6 +136,9 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
   )
 
   const byId = new Map(messages.map((m) => [m.idMensaje, m]))
+  const historial = consultasLocales.length === 0
+    ? messages
+    : [...messages, ...consultasLocales].sort((a, b) => a.fecha.localeCompare(b.fecha))
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -143,19 +171,36 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
           </p>
         )}
 
-        {loaded && messages.length === 0 && pending.length === 0 && (
+        {loaded && historial.length === 0 && pending.length === 0 && (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs text-slate-400">
             <MessagesSquare className="h-6 w-6" />
             <p>Todavía no hay mensajes. Escribí algo, o mencioná a @IA para preguntarle sobre el diagrama.</p>
           </div>
         )}
 
-        {messages.map((message, index) => {
-          const previous = messages[index - 1]
+        {historial.map((message, index) => {
+          const previous = historial[index - 1]
           const newDay = previous === undefined || dayKey(previous.fecha) !== dayKey(message.fecha)
+          const separadorDia = newDay && (
+            <div className="flex justify-center py-1">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                {dayLabel(message.fecha)}
+              </span>
+            </div>
+          )
+          if ('prompt' in message) {
+            return (
+              <Fragment key={message.id}>
+                {separadorDia}
+                <ConsultaLocal consulta={message} />
+              </Fragment>
+            )
+          }
+
           const sameAuthor =
             !newDay &&
             previous !== undefined &&
+            'autor' in previous &&
             previous.autor === message.autor &&
             previous.usuario?.idUsuario === message.usuario?.idUsuario
 
@@ -163,13 +208,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
 
           return (
             <Fragment key={message.idMensaje}>
-              {newDay && (
-                <div className="flex justify-center py-1">
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
-                    {dayLabel(message.fecha)}
-                  </span>
-                </div>
-              )}
+              {separadorDia}
 
               <MessageBubble
                 message={message}
@@ -231,7 +270,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
       {/* CU-04: pinned while the room votes on an AI change, wherever the list is scrolled. */}
       <VoteBar />
       <ModoIaChat key={idProyecto} />
-      <ChatComposer />
+      <ChatComposer onLocalPrompt={(prompt) => void enviarConsultaLocal(prompt)} />
     </div>
   )
 }

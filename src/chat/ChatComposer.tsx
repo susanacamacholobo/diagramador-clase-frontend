@@ -1,10 +1,11 @@
 import { Mic, SendHorizontal, Sparkles } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 
 import { mentionsAI } from '@/chat/messages'
 import { HoldToRecordButton, RecordingBar } from '@/chat/RecordingControls'
 import { sendChatMessage, sendVoiceNote } from '@/chat/useChatStore'
 import { MAX_NOTE_MS, useVoiceRecorder } from '@/chat/useVoiceRecorder'
+import { useIaDispositivo } from '@/ia/dispositivo'
 import { usePresenceStore } from '@/sync/usePresenceStore'
 
 /**
@@ -29,10 +30,27 @@ const MAX_HEIGHT_PX = 120
 /** Sliding this far left while holding cancels the recording. */
 const CANCEL_DISTANCE_PX = 80
 
-export function ChatComposer() {
+function subscribeToConnection(listener: () => void) {
+  window.addEventListener('online', listener)
+  window.addEventListener('offline', listener)
+  return () => {
+    window.removeEventListener('online', listener)
+    window.removeEventListener('offline', listener)
+  }
+}
+
+function isOnline() {
+  return navigator.onLine
+}
+
+export function ChatComposer({ onLocalPrompt }: { onLocalPrompt: (prompt: string) => void }) {
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const setTyping = usePresenceStore((state) => state.setTyping)
+  const online = useSyncExternalStore(subscribeToConnection, isOnline)
+  const { estado, inferencia } = useIaDispositivo()
+  const localOffline = !online && estado !== 'apagado'
+  const localUnavailable = localOffline && (estado !== 'listo' || inferencia !== null)
 
   const recorder = useVoiceRecorder()
   /** The button being held, and whether that note is for the AI. */
@@ -44,7 +62,7 @@ export function ChatComposer() {
 
   // Restarted on every key; when it fires, the person stopped typing.
   useEffect(() => {
-    if (text === '') {
+    if (text === '' || localOffline) {
       setTyping(false)
       return
     }
@@ -52,7 +70,7 @@ export function ChatComposer() {
     setTyping(true)
     const timer = setTimeout(() => setTyping(false), TYPING_IDLE_MS)
     return () => clearTimeout(timer)
-  }, [text, setTyping])
+  }, [text, setTyping, localOffline])
 
   useEffect(() => () => setTyping(false), [setTyping])
 
@@ -67,8 +85,16 @@ export function ChatComposer() {
   /* Text ------------------------------------------------------------------ */
 
   const send = (): void => {
-    if (text.trim() === '') return
-    sendChatMessage(text)
+    const prompt = text.trim()
+    if (!prompt) return
+
+    const model = useIaDispositivo.getState()
+    if (!isOnline() && model.estado !== 'apagado') {
+      if (model.estado !== 'listo' || model.inferencia !== null) return
+      onLocalPrompt(prompt)
+    } else {
+      sendChatMessage(text)
+    }
     setText('')
   }
 
@@ -149,7 +175,7 @@ export function ChatComposer() {
   return (
     <div data-presence-ignore className="border-t border-slate-200 pt-2">
       <div className="flex items-end gap-1.5">
-        <button
+        {!localOffline && <button
           type="button"
           onClick={askAI}
           disabled={recording}
@@ -159,7 +185,7 @@ export function ChatComposer() {
           }`}
         >
           <Sparkles className="h-4 w-4" />
-        </button>
+        </button>}
 
         {recording ? (
           <RecordingBar
@@ -176,7 +202,7 @@ export function ChatComposer() {
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
             onBlur={() => setTyping(false)}
-            placeholder="Escribí un mensaje… (@IA para preguntarle)"
+            placeholder={localOffline ? 'Preguntale a Qwen sin conexión…' : 'Escribí un mensaje… (@IA para preguntarle)'}
             aria-label="Mensaje para la sala"
             className="min-w-0 flex-1 resize-none rounded-md border border-slate-300 px-2 py-1.5 text-[13px] leading-snug focus:border-sky-500 focus:outline-none"
           />
@@ -186,13 +212,14 @@ export function ChatComposer() {
           <button
             type="button"
             onClick={send}
+            disabled={localUnavailable}
             title="Enviar (Enter)"
             aria-label="Enviar mensaje"
-            className="shrink-0 rounded-md bg-sky-600 p-1.5 text-white transition-colors hover:bg-sky-700"
+            className="shrink-0 rounded-md bg-sky-600 p-1.5 text-white transition-colors hover:bg-sky-700 disabled:opacity-40"
           >
             <SendHorizontal className="h-4 w-4" />
           </button>
-        ) : (
+        ) : (!localOffline || recording) && (
           <>
             <HoldToRecordButton
               paraIA={false}
@@ -224,7 +251,7 @@ export function ChatComposer() {
       {(recorder.error ?? hint) && (
         <p className="mt-1 text-[11px] text-amber-700">{recorder.error ?? hint}</p>
       )}
-      {asking && !recording && (
+      {asking && !recording && !localOffline && (
         <p className="mt-1 text-[11px] text-violet-600">
           La IA va a ver el diagrama tal como está en tu pantalla.
         </p>
