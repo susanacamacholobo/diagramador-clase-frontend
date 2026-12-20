@@ -6,6 +6,7 @@ import { clearAudioCache } from '@/chat/audioCache'
 import { ChatComposer } from '@/chat/ChatComposer'
 import { dayKey, dayLabel, typingLabel } from '@/chat/messages'
 import { MessageBubble, PendingBubble } from '@/chat/MessageBubble'
+import { ModoIaChat } from '@/chat/ModoIaChat'
 import {
   discardChatMessage,
   loadLatest,
@@ -215,6 +216,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
 
       {/* CU-04: pinned while the room votes on an AI change, wherever the list is scrolled. */}
       <VoteBar />
+      <ModoIaChat />
       <ChatComposer />
     </div>
   )

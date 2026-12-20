@@ -1,5 +1,17 @@
 # React + Vite
 
+## IA de texto en este dispositivo
+
+Ejecutá el frontend y el backend de la rama `feat/umlia-en-este-dispositivo`
+en tu entorno local. En el chat de un proyecto, elegí **En este dispositivo** en
+**IA de texto** y esperá a que el modelo esté listo antes de enviar una consulta
+con `@IA`. La primera carga descarga Qwen2.5 1.5B. WebLLM reutiliza los archivos
+guardados por el navegador en las próximas sesiones.
+
+La inferencia se ejecuta mediante WebGPU en el navegador que envía la consulta.
+El servidor guarda y comparte las preguntas y respuestas en la sala. El modo
+abarca consultas de texto. Las notas de voz y las llamadas usan su flujo habitual.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

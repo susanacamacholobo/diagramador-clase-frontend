@@ -1,9 +1,11 @@
 import type { Socket } from 'socket.io-client'
+import type { ChatCompletionMessageParam } from '@mlc-ai/web-llm'
 
 import type { Mensaje, VersionResumen } from '@/api/types'
 import { useAuthStore } from '@/auth/useAuthStore'
 import { loadLatest, useChatStore, type OutgoingMessage, type SendResult } from '@/chat/useChatStore'
 import { applyProposal, type ProposalAck } from '@/ia/proposal'
+import { responderEnDispositivo } from '@/ia/dispositivo'
 import { useVoteStore, type Vote } from '@/ia/useVoteStore'
 import {
   escucharLlamada,
@@ -58,6 +60,25 @@ export function listenRoomChannels(socket: Socket): void {
   socket.on('ia-error', ({ respondeA, message }: { respondeA: string; message: string }) =>
     useChatStore.getState().setAiError(respondeA, message),
   )
+  socket.on('ia:dispositivo:inferir', async (
+    { idProyecto, respondeA, mensajes }: { idProyecto: string; respondeA: string; mensajes: ChatCompletionMessageParam[] },
+    ack: (result: { ok: true; texto: string } | { ok: false }) => void,
+  ) => {
+    if (typeof ack !== 'function') return
+    const chat = useChatStore.getState()
+    const usuario = useAuthStore.getState().usuario?.idUsuario
+    if (chat.idProyecto !== idProyecto || !chat.messages.some((m) =>
+      m.idMensaje === respondeA && m.usuario?.idUsuario === usuario && m.tipo === 'TEXTO',
+    )) {
+      ack({ ok: false })
+      return
+    }
+    try {
+      ack({ ok: true, texto: await responderEnDispositivo(mensajes) })
+    } catch {
+      ack({ ok: false })
+    }
+  })
   socket.on('transcripcion-error', ({ idMensaje, message }: { idMensaje: string; message: string }) =>
     useChatStore.getState().setTranscriptionError(idMensaje, message),
   )
@@ -85,8 +106,15 @@ export function roomJoined(
 ): void {
   useChatStore
     .getState()
-    .setSender((message: OutgoingMessage) =>
-      ackOrFail<SendResult>(socket, 'mensaje', message, 'El servidor no confirmó el mensaje.'),
+    .setSender(({ ia, ...message }: OutgoingMessage) =>
+      ackOrFail<SendResult>(
+        socket,
+        ia === 'dispositivo' ? 'mensaje:dispositivo' : 'mensaje',
+        message,
+        ia === 'dispositivo'
+          ? 'El servidor no confirmó la consulta para este dispositivo.'
+          : 'El servidor no confirmó el mensaje.',
+      ),
     )
   useVoteStore
     .getState()

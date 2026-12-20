@@ -13,6 +13,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "0.2.89",
     "@xyflow/react": "^12.11.6",
     "immer": "^11.1.18",
     "lucide-react": "^1.44.0",

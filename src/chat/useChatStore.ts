@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client'
 import { listMessages, sendVoiceNote as uploadVoiceNote } from '@/api/mensajes'
 import type { Mensaje } from '@/api/types'
 import { insertMessage, mentionsAI, mergePage } from '@/chat/messages'
+import { useIaDispositivo } from '@/ia/dispositivo'
 import { serialize } from '@/io/serialize'
 import { useDiagramStore } from '@/state/useDiagramStore'
 import { resumirDiagrama } from '@/voz/resumen'
@@ -19,6 +20,7 @@ import { resumirDiagrama } from '@/voz/resumen'
 export type OutgoingMessage = {
   idCliente: string
   texto: string
+  ia?: 'dispositivo'
   /** Only when the text mentions @IA: the diagram as the asker sees it right now. */
   diagrama?: { resumen: string; contenido: unknown }
 }
@@ -29,6 +31,7 @@ export type SendResult = { ok: true; mensaje: Mensaje } | { ok: false; message: 
 export type PendingMessage = {
   idCliente: string
   texto: string
+  ia?: 'dispositivo'
   /** Local clock, only to show a time while it is sending. */
   fecha: string
   status: 'sending' | 'failed'
@@ -241,9 +244,13 @@ async function deliver(idCliente: string): Promise<void> {
     return
   }
 
-  // Taken when it is SENT, not when it was typed: a retry a minute later asks
-  // about the diagram as it is now.
-  const message: OutgoingMessage = { idCliente, texto: pending.texto }
+  if (pending.ia === 'dispositivo' && useIaDispositivo.getState().estado !== 'listo') {
+    update({ status: 'failed', error: 'Prepará el modelo de este dispositivo para enviar la consulta.' })
+    return
+  }
+
+  // A retry asks about the current diagram, using the mode chosen in the original send.
+  const message: OutgoingMessage = { idCliente, texto: pending.texto, ia: pending.ia }
   if (mentionsAI(pending.texto)) message.diagrama = diagramForAI()
 
   const result = await state.send(message)
@@ -320,11 +327,12 @@ export function sendChatMessage(texto: string): void {
   if (clean === '') return
 
   const idCliente = `c_${nanoid(12)}`
+  const ia = mentionsAI(clean) && useIaDispositivo.getState().estado !== 'apagado' ? 'dispositivo' : undefined
 
   useChatStore.setState((state) => ({
     pending: [
       ...state.pending,
-      { idCliente, texto: clean, fecha: new Date().toISOString(), status: 'sending', error: null },
+      { idCliente, texto: clean, ia, fecha: new Date().toISOString(), status: 'sending', error: null },
     ],
   }))
 
