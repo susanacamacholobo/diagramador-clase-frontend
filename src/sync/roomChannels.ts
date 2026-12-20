@@ -3,7 +3,8 @@ import type { ChatCompletionMessageParam } from '@mlc-ai/web-llm'
 
 import type { Mensaje, VersionResumen } from '@/api/types'
 import { useAuthStore } from '@/auth/useAuthStore'
-import { loadLatest, useChatStore, type OutgoingMessage, type SendResult } from '@/chat/useChatStore'
+import { loadLatest, useChatStore, type ResultadoReinicioContexto, type SendResult } from '@/chat/useChatStore'
+import { guardarInicioContextoLocal, leerInicioContextoLocal } from '@/ia/contextoLocal'
 import { applyProposal, type ProposalAck } from '@/ia/proposal'
 import { responderEnDispositivo } from '@/ia/dispositivo'
 import { useVoteStore, type Vote } from '@/ia/useVoteStore'
@@ -100,22 +101,53 @@ export function listenRoomChannels(socket: Socket): void {
 /** In the room (again): senders on, and whatever the room is voting on. */
 export function roomJoined(
   socket: Socket,
+  idProyecto: string,
   vote: Vote | null,
   rejoining: boolean,
   call: ParticipanteLlamada[] = [],
 ): void {
-  useChatStore
-    .getState()
-    .setSender(({ ia, ...message }: OutgoingMessage) =>
-      ackOrFail<SendResult>(
+  let reinicioPendiente: Promise<ResultadoReinicioContexto> | null = null
+  useChatStore.setState({
+    send: async ({ ia, ...message }) => {
+      if (ia === 'dispositivo' && reinicioPendiente) {
+        const reinicio = await reinicioPendiente
+        if (!reinicio.ok) return reinicio
+      }
+
+      const usuario = useAuthStore.getState().usuario
+      const historialDesde = ia === 'dispositivo' && usuario
+        ? leerInicioContextoLocal(usuario.idUsuario, idProyecto)
+        : undefined
+      return ackOrFail<SendResult>(
         socket,
         ia === 'dispositivo' ? 'mensaje:dispositivo' : 'mensaje',
-        message,
+        historialDesde === undefined ? message : { ...message, historialDesde },
         ia === 'dispositivo'
           ? 'El servidor no confirmó la consulta para este dispositivo.'
           : 'El servidor no confirmó el mensaje.',
-      ),
-    )
+      )
+    },
+    reiniciarContextoLocal: () => {
+      if (reinicioPendiente) return reinicioPendiente
+      const usuario = useAuthStore.getState().usuario
+      if (!usuario) return Promise.resolve({ ok: false, message: 'Volvé a iniciar sesión.' })
+
+      reinicioPendiente = ackOrFail<{ ok: true; desde: number } | { ok: false; message: string }>(
+        socket,
+        'ia:dispositivo:reiniciar-contexto',
+        { idProyecto },
+        'El servidor no confirmó el reinicio del contexto.',
+      ).then((resultado): ResultadoReinicioContexto => {
+        if (!resultado.ok) return resultado
+        if (!Number.isSafeInteger(resultado.desde) || resultado.desde <= 0) {
+          return { ok: false, message: 'El servidor no confirmó el reinicio del contexto.' }
+        }
+        guardarInicioContextoLocal(usuario.idUsuario, idProyecto, resultado.desde)
+        return { ok: true }
+      }).finally(() => { reinicioPendiente = null })
+      return reinicioPendiente
+    },
+  })
   useVoteStore
     .getState()
     .setSender((payload) => ackOrFail(socket, 'votar', payload, 'El servidor no confirmó el voto.'))
@@ -131,7 +163,7 @@ export function roomJoined(
 
 /** The connection dropped: nothing can be sent, and some answers will never come. */
 export function roomDropped(): void {
-  useChatStore.getState().setSender(null)
+  useChatStore.setState({ send: null, reiniciarContextoLocal: null })
   useVoteStore.getState().setSender(null)
   // The "done" for an AI answer in progress may never arrive now.
   useChatStore.setState({ aiTyping: [] })
@@ -140,7 +172,7 @@ export function roomDropped(): void {
 
 /** Leaving the project: nothing of this room may show in the next one. */
 export function roomClosed(): void {
-  useChatStore.getState().setSender(null)
+  useChatStore.setState({ send: null, reiniciarContextoLocal: null })
   useVoteStore.getState().reset()
   salaCerrada()
 }

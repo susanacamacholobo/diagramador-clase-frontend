@@ -26,6 +26,7 @@ export type OutgoingMessage = {
 }
 
 export type SendResult = { ok: true; mensaje: Mensaje } | { ok: false; message: string }
+export type ResultadoReinicioContexto = { ok: true } | { ok: false; message: string }
 
 /** Typed but not confirmed by the server yet, or refused. */
 export type PendingMessage = {
@@ -68,9 +69,9 @@ export type ChatState = {
   unread: number
   /** Set while there is a room; null offline. */
   send: ((message: OutgoingMessage) => Promise<SendResult>) | null
+  reiniciarContextoLocal: (() => Promise<ResultadoReinicioContexto>) | null
 
   reset: (idProyecto: string) => void
-  setSender: (send: ChatState['send']) => void
   setVisible: (visible: boolean) => void
   /**
    * `autoplay: false`: an AI voice reply that plays somewhere else (the voice call),
@@ -98,6 +99,7 @@ export const useChatStore = create<ChatState>()((set) => ({
   visible: false,
   unread: 0,
   send: null,
+  reiniciarContextoLocal: null,
 
   reset: (idProyecto) =>
     set({
@@ -114,8 +116,6 @@ export const useChatStore = create<ChatState>()((set) => ({
       autoplay: null,
       unread: 0,
     }),
-
-  setSender: (send) => set({ send }),
 
   setVisible: (visible) => set((state) => ({ visible, unread: visible ? 0 : state.unread })),
 

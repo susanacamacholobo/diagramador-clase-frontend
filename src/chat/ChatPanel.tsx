@@ -216,7 +216,7 @@ export function ChatPanel({ idProyecto }: { idProyecto: string }) {
 
       {/* CU-04: pinned while the room votes on an AI change, wherever the list is scrolled. */}
       <VoteBar />
-      <ModoIaChat />
+      <ModoIaChat key={idProyecto} />
       <ChatComposer />
     </div>
   )

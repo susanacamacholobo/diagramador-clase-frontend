@@ -1,7 +1,18 @@
+import { useState } from 'react'
+
+import { useChatStore, type ResultadoReinicioContexto } from '@/chat/useChatStore'
 import { activarIaDispositivo, desactivarIaDispositivo, useIaDispositivo } from '@/ia/dispositivo'
 
 export function ModoIaChat() {
   const { estado, progreso, error } = useIaDispositivo()
+  const reiniciarContexto = useChatStore((state) => state.reiniciarContextoLocal)
+  const [reinicio, setReinicio] = useState<ResultadoReinicioContexto | 'pendiente' | null>(null)
+
+  async function reiniciar() {
+    if (!reiniciarContexto) return
+    setReinicio('pendiente')
+    setReinicio(await reiniciarContexto())
+  }
 
   return (
     <div className="space-y-1 border-t border-slate-100 px-1 py-1.5 text-xs text-slate-600">
@@ -24,6 +35,23 @@ export function ModoIaChat() {
       )}
       {estado === 'listo' && (
         <p role="status" className="text-slate-500">Modelo listo para consultas de texto con @IA. La respuesta se comparte en la sala.</p>
+      )}
+      {estado !== 'apagado' && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <button
+            type="button"
+            className="text-sky-700 underline disabled:text-slate-400"
+            disabled={!reiniciarContexto || reinicio === 'pendiente'}
+            onClick={() => void reiniciar()}
+          >
+            {reinicio === 'pendiente' ? 'Reiniciando contexto…' : 'Reiniciar contexto'}
+          </button>
+          {reinicio && reinicio !== 'pendiente' && (
+            reinicio.ok
+              ? <span role="status">Contexto reiniciado para esta pestaña.</span>
+              : <span role="alert" className="text-red-700">{reinicio.message}</span>
+          )}
+        </div>
       )}
       {error && (
         <div className="space-y-1">

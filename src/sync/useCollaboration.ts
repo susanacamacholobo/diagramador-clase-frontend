@@ -204,7 +204,7 @@ export function useCollaboration(idProyecto: string, enabled: boolean): Collabor
 
         usePresenceStore.getState().joined(socket.id ?? '', respuesta.participantes ?? [])
 
-        roomJoined(socket, respuesta.votacion ?? null, rejoining, respuesta.llamada ?? [])
+        roomJoined(socket, idProyecto, respuesta.votacion ?? null, rejoining, respuesta.llamada ?? [])
         usePresenceStore.getState().setSender((message) => {
           if (!socket.connected) return
           // Only the cursor may be dropped under load: the next one replaces
