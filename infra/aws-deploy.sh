@@ -65,7 +65,12 @@ awsc ecr get-login-password | docker login --username AWS --password-stdin "${RE
 # --platform explicito: la instancia es x86_64 y aqui se puede estar
 # construyendo desde un portatil ARM.
 log "Empaquetando el build en una imagen"
-docker build --platform linux/amd64 -t "$IMAGE" -t "$REPO_URI:latest" .
+BUILD_LABELS=()
+if [ -n "${GITHUB_REPOSITORY:-}" ]; then
+  BUILD_LABELS+=(--label "org.opencontainers.image.source=${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY"
+                 --label "org.opencontainers.image.revision=$GITHUB_SHA")
+fi
+docker build --platform linux/amd64 "${BUILD_LABELS[@]}" -t "$IMAGE" -t "$REPO_URI:latest" .
 
 log "Subiendo a ECR"
 docker push "$IMAGE"

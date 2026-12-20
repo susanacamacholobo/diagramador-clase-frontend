@@ -22,11 +22,9 @@ concurrency:
   group: deploy-frontend
   cancel-in-progress: false
 
-# Los valores salen de infra/secretos-github.txt, que genera el infra/aws-up.sh
-# del repositorio del backend.
 env:
-  AWS_REGION: ${{ secrets.AWS_REGION }}
-  APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+  AWS_REGION: us-east-1
+  APP_DOMAIN: ${{ vars.APP_DOMAIN || '54-160-249-34.sslip.io' }}
   # Ruta relativa: el frontend y la API comparten origen en la misma instancia.
   VITE_API_URL: ${{ vars.VITE_API_URL || '/api' }}
 
@@ -56,6 +54,10 @@ jobs:
   desplegar:
     name: Desplegar en AWS
     needs: verificar
+    if: github.ref == 'refs/heads/main' && github.repository == 'susanacamacholobo/diagramador-clase-frontend'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,8 +72,9 @@ jobs:
       - name: Configurar credenciales de AWS
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: arn:aws:iam::125022370147:role/diagramador-frontend-github-deploy
+          role-session-name: diagramador-${{ github.run_id }}-${{ github.run_attempt }}
+          allowed-account-ids: '125022370147'
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Compilar y publicar
